@@ -7,3 +7,7 @@ build/
 dist/
 /demo/
 /presentation/
+/benchmarks/private-*/
+/benchmarks/datasets/
+/benchmarks/statistical-results-*/
+/benchmarks/results/

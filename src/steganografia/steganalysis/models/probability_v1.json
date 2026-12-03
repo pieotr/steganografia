@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "model_version": "div2k-full-capacity-v1",
+  "scope": {
+    "dataset": "DIV2K RGB 8-bit",
+    "methods": [
+      "LSB",
+      "JSteg"
+    ],
+    "payloads": [
+      "repeated Lorem ipsum",
+      "uniform random bytes"
+    ],
+    "capacity_fraction": 1.0,
+    "positive_payload_mixture": {
+      "lorem": 0.5,
+      "random": 0.5
+    },
+    "probability_interpretation": "conditional on this study and assumed prior; not universal steganography probability"
+  },
+  "fitting": {
+    "train_images": 200,
+    "calibration_images": 100,
+    "development_test_images": 200,
+    "additional_validation_images": 50,
+    "sampling_positive_fraction": 0.6666666666666666,
+    "effective_reference_prior": 0.5,
+    "calibration_method": "sigmoid with balanced Platt targets",
+    "l2_training": 0.001,
+    "l2_calibration": 0.0001,
+    "split_unit": "source image, all variants kept together",
+    "note": "Feature definitions were developed on the known 500-image study. Validation 50 was previously used for frozen rule evaluation; neither its labels nor the 200-image test fit these parameters."
+  },
+  "source_sha256": {
+    "benchmarks/results/detector-improvements-div2k-500/predictions.csv": "f6c689f87573788135916998ca4fff14c3dcbd9328a746fe8e25a55c6b1a4366",
+    "benchmarks/results/detector-improvements-independent-50/predictions.csv": "81b3ede8c59d8a753fb44915402ab7a216620a1a87caf994a90ced7a9a2ee07e"
+  },
+  "models": {
+    "png": {
+      "family": "png",
+      "feature_names": [
+        "mean_rgb_p",
+        "lsb_compressibility"
+      ],
+      "mean": [
+        0.12571566953365057,
+        0.2691624041539701
+      ],
+      "scale": [
+        0.23336886510241472,
+        0.42223119740814136
+      ],
+      "intercept": 1.1278068287250633,
+      "coefficients": [
+        5.987956120017766,
+        3.541244817020816
+      ],
+      "calibration": {
+        "slope": 0.97365935497408,
+        "intercept": -0.20143096658804327
+      },
+      "reference_prior": 0.5
+    },
+    "jpeg": {
+      "family": "jpeg",
+      "feature_names": [
+        "ac_two_fraction"
+      ],
+      "mean": [
+        0.40042183962570804
+      ],
+      "scale": [
+        0.1784368969487347
+      ],
+      "intercept": -0.020003547244229137,
+      "coefficients": [
+        5.338225870332115
+      ],
+      "calibration": {
+        "slope": 0.8706997449564106,
+        "intercept": 0.007576518756934108
+      },
+      "reference_prior": 0.5
+    }
+  },
+  "training_pixels": {
+    "min": 1517760,
+    "max": 4161600
+  }
+}
