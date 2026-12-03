@@ -32,6 +32,10 @@ from .dct import (
 )
 from .jpeg import JpegCoefficients, png_to_jpeg, read_jpeg, write_jpeg
 from .steganalysis import (
+    StegoAnalysisError,
+    UnsupportedStegoImageError,
+    estimate_stego_probability,
+    analyze_stego_probability,
     chi_square_analysis,
     dct_histogram_report,
     hellinger_distance,
@@ -69,6 +73,10 @@ from .nsf5 import (
 )
 
 __all__ = [
+    "StegoAnalysisError",
+    "UnsupportedStegoImageError",
+    "estimate_stego_probability",
+    "analyze_stego_probability",
     "HEADER_SIZE",
     "MAGIC",
     "MAX_PAYLOAD_SIZE",

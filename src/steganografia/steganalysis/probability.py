@@ -6,6 +6,8 @@ input. The bundled model is self-contained; benchmark files are not needed.
 from __future__ import annotations
 
 from functools import lru_cache
+from copy import deepcopy
+from typing import Union
 import io
 import json
 import math
@@ -23,6 +25,8 @@ from ..dct import CHROMINANCE_QUANTIZATION, LUMINANCE_QUANTIZATION
 from ..images import ImageError, MAX_FILE_BYTES, MAX_PIXELS, MAX_DIMENSION
 from ..jpeg import read_jpeg
 from .chi_square import chi_square_analysis
+
+ImageSource = Union[str, os.PathLike, bytes, bytearray, memoryview]
 
 __all__ = ['StegoAnalysisError', 'UnsupportedStegoImageError',
            'estimate_stego_probability', 'analyze_stego_probability']
@@ -44,7 +48,7 @@ def _read_input(source):
         except OSError as exc:
             raise StegoAnalysisError(f'Nie można odczytać obrazu: {exc}') from exc
     elif isinstance(source, (bytes, bytearray, memoryview)):
-        if len(source) > MAX_FILE_BYTES:
+        if (source.nbytes if isinstance(source,memoryview) else len(source)) > MAX_FILE_BYTES:
             raise StegoAnalysisError(f'Plik przekracza limit {MAX_FILE_BYTES} B')
         data = bytes(source)
     else:
@@ -68,7 +72,17 @@ def _jpeg_header(data):
         marker = data[position]
         position += 1
         if marker == 0xda:
-            break
+            if position+2 > len(data):
+                raise StegoAnalysisError('Ucięty nagłówek skanu JPEG')
+            length=int.from_bytes(data[position:position+2],'big')
+            if length < 2 or position+length > len(data):
+                raise StegoAnalysisError('Ucięty skan JPEG')
+            scan=data[position+2:position+length]
+            if scan != b'\x03\x01\x00\x02\x11\x03\x11\x00\x3f\x00':
+                raise UnsupportedStegoImageError('Wymagany pojedynczy standardowy skan JPEG Y/Cb/Cr')
+            if frame is None:
+                raise StegoAnalysisError('Brak ramki przed skanem JPEG')
+            return frame
         if marker in (0x01, 0xd8) or 0xd0 <= marker <= 0xd7:
             continue
         if marker == 0xd9 or position + 2 > len(data):
@@ -78,6 +92,8 @@ def _jpeg_header(data):
             raise StegoAnalysisError('Ucięty segment JPEG')
         payload = data[position+2:position+length]
         position += length
+        if marker == 0xdd and payload != b'\x00\x00':
+            raise UnsupportedStegoImageError('JPEG ze znacznikami restart nie jest obsługiwany przez dekoder projektu')
         if marker in (0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf):
             if frame is not None or len(payload) < 6:
                 raise StegoAnalysisError('Niepoprawna ramka JPEG')
@@ -90,9 +106,7 @@ def _jpeg_header(data):
             if [c[:2] for c in components] != [(1,0x22),(2,0x11),(3,0x11)]:
                 raise UnsupportedStegoImageError('Model obsługuje JPEG YCbCr 4:2:0 (baseline)')
             frame = (width,height)
-    if frame is None:
-        raise StegoAnalysisError('Brak obsługiwanej ramki JPEG')
-    return frame
+    raise StegoAnalysisError('Brak kompletnej ramki i skanu JPEG')
 
 
 def _extract_features(data):
@@ -177,7 +191,7 @@ def _predict_features(features,model,prior_stego):
     return min(1-1e-12,max(1e-12,probability))
 
 
-def analyze_stego_probability(source, *, prior_stego=0.5):
+def analyze_stego_probability(source: ImageSource, *, prior_stego: float=0.5) -> dict:
     """Return a JSON-serializable calibrated estimate and its scope.
 
     ``source``: filesystem path or bytes of a complete encoded PNG/JPEG.
@@ -204,9 +218,9 @@ def analyze_stego_probability(source, *, prior_stego=0.5):
     return {'probability_percent':probability*100., 'format':metadata['format'],
             'model_version':bundle['model_version'],'assumed_prior':float(prior_stego),
             'reference_prior':model['reference_prior'],'features':features,'image':metadata,
-            'domain_notes':conditions,'scope':bundle['scope']}
+            'domain_notes':conditions,'scope':deepcopy(bundle['scope'])}
 
 
-def estimate_stego_probability(source, *, prior_stego=0.5):
+def estimate_stego_probability(source: ImageSource, *, prior_stego: float=0.5) -> float:
     """Return only the estimated percentage (0–100); see analyze_stego_probability."""
     return analyze_stego_probability(source,prior_stego=prior_stego)['probability_percent']
