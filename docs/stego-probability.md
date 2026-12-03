@@ -35,6 +35,23 @@ Na przykład w endpointzie Flask można przekazać wynik do `jsonify(result)`;
 CLI i GUI mogą użyć tej samej funkcji. Dla zapisu liczbę można zaokrąglić
 na warstwie prezentacji; moduł zwraca `float` bez zaokrąglania.
 
+## Endpoint HTTP
+
+Serwer udostępnia `POST /api/v1/steganalysis/probability`. Prześlij obraz PNG
+lub JPEG w polu multipart `file`; opcjonalne pole `prior_stego` zmienia
+założony prior (domyślnie `0.5`). Odpowiedź zawiera pełny słownik z
+`analyze_stego_probability`, a nie tylko procent. Schemat żądania, odpowiedzi
+i błędów jest generowany razem ze specyfikacją OpenAPI dostępną pod
+`/api/v1/openapi.json` i widoczną w Swagger UI.
+
+```sh
+curl -X POST http://localhost:5000/api/v1/steganalysis/probability \
+  -F "file=@obraz.jpg"
+```
+
+Szczegóły endpointu i przykładowe żądanie z innym priorem opisuje
+[dokumentacja API](api.md#post-apiv1steganalysisprobability).
+
 ## Co oznacza procent
 
 Jest to estymata `P(stego | cechy, warunki badania, założona częstość stego)`.

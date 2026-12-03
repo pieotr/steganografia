@@ -1,6 +1,6 @@
 # API Flask dla steganografii
 
-Serwer Flask jest przygotowany do pracy z frontendem i generuje routy HTTP oraz dokumentację OpenAPI bezpośrednio z `METHOD_REGISTRY`. Obecnie dostępne są metody LSB, DCT, JSteg, JSteg-MF, F5, OutGuess i nsF5. Metody JPEG wykonują osadzanie w skwantyzowanych współczynnikach AC i zwracają wynikowy obraz JPEG.
+Serwer Flask jest przygotowany do pracy z frontendem i generuje routy HTTP oraz dokumentację OpenAPI dla metod z `METHOD_REGISTRY`. Udostępnia też endpoint analizy prawdopodobieństwa steganografii. Obecnie dostępne są metody LSB, DCT, JSteg, JSteg-MF, F5, OutGuess i nsF5. Metody JPEG wykonują osadzanie w skwantyzowanych współczynnikach AC i zwracają wynikowy obraz JPEG.
 
 ## Uruchomienie
 
@@ -189,6 +189,20 @@ Endpointy nsF5 mają format metod JPEG, obsługują plik przez `payload_file` i 
 
 Pojemność nie przyjmuje payloadu, więc pola pliku dotyczą tylko endpointów `embed` i `extract`. Metody i odpowiadające im pola Swaggera nadal są generowane na podstawie `METHOD_REGISTRY`.
 Osadzanie pliku wykorzystuje część pojemności na zapis nazwy pliku i typu MIME; limit pliku jest więc nieco mniejszy niż `payload_capacity_bytes`.
+
+### POST /api/v1/steganalysis/probability
+
+Szacuje prawdopodobieństwo, że w obrazie znajduje się sekret. Przyjmuje obraz PNG albo JPEG jako plik multipart; format jest rozpoznawany z zawartości. Opcjonalne pole `prior_stego` określa założony udział obrazów ze steganografią w populacji i musi należeć do przedziału `(0, 1)`; domyślnie wynosi `0.5`.
+
+```sh
+curl -X POST http://localhost:5000/api/v1/steganalysis/probability \
+  -F "file=@obraz.png" \
+  -F "prior_stego=0.1"
+```
+
+Odpowiedź zawiera `probability_percent`, rozpoznany `format`, wersję modelu, użyty prior, zmierzone `features`, metadane `image`, `domain_notes` oraz zakres `scope`. Wynik jest warunkowy względem danych, na których opracowano model, oraz podanego prioru — nie jest uniwersalnym prawdopodobieństwem dla dowolnej metody steganografii. Nieobsługiwane, uszkodzone lub zbyt małe obrazy oraz niepoprawny prior zwracają JSON błędu ze statusem HTTP `400`.
+
+Endpoint i jego schemat żądania, odpowiedzi oraz błędów są dostępne w dynamicznej specyfikacji OpenAPI podanej w sekcji [Dokumentacja Swagger](#dokumentacja-swagger).
 
 ## Architektura rozszerzalna
 

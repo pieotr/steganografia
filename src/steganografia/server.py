@@ -20,6 +20,7 @@ Dostępne endpointy:
 - /api/v1/nsf5/capacity
 - /api/v1/nsf5/embed
 - /api/v1/nsf5/extract
+- /api/v1/steganalysis/probability
 - /api/v1/openapi.json
 - /api/v1/swagger
 """
@@ -42,6 +43,7 @@ from .api import (
     read_jpeg_bytes,
     read_png_bytes,
 )
+from .steganalysis import analyze_stego_probability
 
 
 def _resolve_frontend_dir() -> Path:
@@ -99,6 +101,264 @@ def build_openapi_spec() -> dict[str, Any]:
         "500": standard_error_responses["500"],
     }
 
+    probability_scope_schema = {
+        "type": "object",
+        "properties": {
+            "dataset": {
+                "type": "string",
+                "enum": ["DIV2K RGB 8-bit"],
+                "description": "Zbiór i format obrazów użyty do opracowania modelu.",
+            },
+            "methods": {
+                "type": "array",
+                "enum": [["LSB", "JSteg"]],
+                "items": {"type": "string", "enum": ["LSB", "JSteg"]},
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Metody uwzględnione w badaniu.",
+            },
+            "payloads": {
+                "type": "array",
+                "enum": [["repeated Lorem ipsum", "uniform random bytes"]],
+                "items": {
+                    "type": "string",
+                    "enum": ["repeated Lorem ipsum", "uniform random bytes"],
+                },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Rodzaje payloadów uwzględnione w badaniu.",
+            },
+            "capacity_fraction": {
+                "type": "number",
+                "enum": [1.0],
+                "description": "Część pojemności obrazu zajęta przez payload.",
+            },
+            "positive_payload_mixture": {
+                "type": "object",
+                "properties": {
+                    "lorem": {"type": "number", "enum": [0.5]},
+                    "random": {"type": "number", "enum": [0.5]},
+                },
+                "required": ["lorem", "random"],
+                "additionalProperties": False,
+                "description": "Udziały payloadów w klasie obrazów ze steganografią.",
+            },
+            "probability_interpretation": {
+                "type": "string",
+                "enum": [
+                    "conditional on this study and assumed prior; not universal steganography probability"
+                ],
+                "description": "Ograniczenie interpretacji wyniku modelu.",
+            },
+        },
+        "required": [
+            "dataset",
+            "methods",
+            "payloads",
+            "capacity_fraction",
+            "positive_payload_mixture",
+            "probability_interpretation",
+        ],
+        "additionalProperties": False,
+        "description": "Dokładny zakres badania, dla którego skalibrowano wynik.",
+    }
+
+    probability_result_schema = {
+        "type": "object",
+        "properties": {
+            "probability_percent": {
+                "type": "number",
+                "format": "double",
+                "minimum": 0,
+                "exclusiveMinimum": True,
+                "maximum": 100,
+                "exclusiveMaximum": True,
+                "description": "Oszacowane prawdopodobieństwo w procentach (0, 100).",
+            },
+            "format": {
+                "type": "string",
+                "enum": ["PNG", "JPEG"],
+                "description": "Format rozpoznany na podstawie zawartości pliku.",
+            },
+            "model_version": {
+                "type": "string",
+                "enum": ["div2k-full-capacity-v1"],
+                "description": "Identyfikator użytej wersji modelu.",
+            },
+            "assumed_prior": {
+                "type": "number",
+                "format": "double",
+                "exclusiveMinimum": True,
+                "minimum": 0,
+                "exclusiveMaximum": True,
+                "maximum": 1,
+                "description": "Prior podany w żądaniu lub domyślny 0.5; zawsze z (0, 1).",
+            },
+            "reference_prior": {
+                "type": "number",
+                "enum": [0.5],
+                "description": "Prior referencyjny zastosowany podczas kalibracji modelu.",
+            },
+            "features": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "mean_rgb_p": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1,
+                                "description": "Średnia wartości p testu χ² dla kanałów RGB.",
+                            },
+                            "lsb_compressibility": {
+                                "type": "number",
+                                "description": (
+                                    "1 minus stosunek długości skompresowanego strumienia "
+                                    "LSB do długości strumienia; może być ujemne."
+                                ),
+                            },
+                        },
+                        "required": ["mean_rgb_p", "lsb_compressibility"],
+                        "additionalProperties": False,
+                        "description": "Cechy wyliczane dla PNG.",
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "ac_two_fraction": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1,
+                                "description": (
+                                    "Udział współczynników AC o wartości bezwzględnej 2 "
+                                    "wśród współczynników o wartości bezwzględnej 1 lub 2."
+                                ),
+                            },
+                        },
+                        "required": ["ac_two_fraction"],
+                        "additionalProperties": False,
+                        "description": "Cecha wyliczana dla JPEG.",
+                    },
+                ],
+                "description": "Zestaw cech zależny od rozpoznanego formatu obrazu.",
+            },
+            "image": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "format": {"type": "string", "enum": ["PNG"]},
+                            "width": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 16384,
+                            },
+                            "height": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 16384,
+                            },
+                            "mode": {
+                                "type": "string",
+                                "enum": ["1", "L", "LA", "P", "RGB", "RGBA"],
+                            },
+                            "original_bit_depth": {
+                                "type": "integer",
+                                "enum": [1, 2, 4, 8],
+                                "description": "Głębia bitowa z nagłówka PNG.",
+                            },
+                        },
+                        "required": [
+                            "format",
+                            "width",
+                            "height",
+                            "mode",
+                            "original_bit_depth",
+                        ],
+                        "additionalProperties": False,
+                        "description": "Metadane obsługiwanego PNG.",
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "format": {"type": "string", "enum": ["JPEG"]},
+                            "width": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 16384,
+                            },
+                            "height": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 16384,
+                            },
+                            "mode": {"type": "string", "enum": ["RGB"]},
+                            "training_quantization": {
+                                "type": "boolean",
+                                "description": (
+                                    "Czy oryginalne tablice kwantyzacji są zgodne "
+                                    "z użytymi podczas uczenia."
+                                ),
+                            },
+                            "sampling": {
+                                "type": "integer",
+                                "enum": [2],
+                                "description": "Pillow sampling code 2 oznacza YCbCr 4:2:0.",
+                            },
+                        },
+                        "required": [
+                            "format",
+                            "width",
+                            "height",
+                            "mode",
+                            "training_quantization",
+                            "sampling",
+                        ],
+                        "additionalProperties": False,
+                        "description": "Metadane obsługiwanego JPEG baseline YCbCr 4:2:0.",
+                    },
+                ],
+                "description": (
+                    "Wymiary są ograniczone dodatkowo do 16 000 000 pikseli łącznie."
+                ),
+            },
+            "domain_notes": {
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "enum": [
+                        "image_size_outside_measured_range",
+                        "png_mode_outside_training_domain",
+                        "jpeg_quantization_outside_training_domain",
+                    ],
+                },
+                "uniqueItems": True,
+                "description": (
+                    "Lista zera lub więcej notatek o warunkach poza domeną pomiarową. "
+                    "image_size_outside_measured_range oznacza liczbę pikseli poza "
+                    "zakresem 1517760–4161600. "
+                    "png_mode_outside_training_domain oznacza PNG inny niż RGB 8-bit. "
+                    "jpeg_quantization_outside_training_domain oznacza tablice "
+                    "kwantyzacji JPEG inne niż użyte w treningu. Dla PNG możliwe są "
+                    "pierwsze dwie wartości; dla JPEG pierwsza i trzecia."
+                ),
+            },
+            "scope": probability_scope_schema,
+        },
+        "required": [
+            "probability_percent",
+            "format",
+            "model_version",
+            "assumed_prior",
+            "reference_prior",
+            "features",
+            "image",
+            "domain_notes",
+            "scope",
+        ],
+        "additionalProperties": False,
+    }
+
     paths: dict[str, Any] = {
         "/health": {
             "get": {
@@ -148,6 +408,58 @@ def build_openapi_spec() -> dict[str, Any]:
                         "content": {"text/html": {"schema": {"type": "string"}}},
                     },
                     **health_error_responses,
+                },
+            }
+        },
+        "/steganalysis/probability": {
+            "post": {
+                "summary": "Oszacuj prawdopodobieństwo steganografii",
+                "description": (
+                    "Analizuje obraz PNG lub JPEG. Wynik jest warunkowy względem "
+                    "zakresu modelu i przyjętego prior; nie jest uniwersalnym "
+                    "prawdopodobieństwem dla dowolnej metody steganografii."
+                ),
+                "requestBody": {
+                    "required": True,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "file": {
+                                        "type": "string",
+                                        "format": "binary",
+                                        "description": "Obraz wejściowy PNG lub JPEG",
+                                    },
+                                    "prior_stego": {
+                                        "type": "number",
+                                        "format": "double",
+                                        "minimum": 0,
+                                        "exclusiveMinimum": True,
+                                        "maximum": 1,
+                                        "exclusiveMaximum": True,
+                                        "default": 0.5,
+                                        "description": (
+                                            "Założony udział obrazów ze steganografią "
+                                            "w populacji, z przedziału (0, 1)"
+                                        ),
+                                    },
+                                },
+                                "required": ["file"],
+                            }
+                        }
+                    },
+                },
+                "responses": {
+                    "200": {
+                        "description": "Szczegółowy wynik analizy",
+                        "content": {
+                            "application/json": {
+                                "schema": probability_result_schema,
+                            }
+                        },
+                    },
+                    **standard_error_responses,
                 },
             }
         },
@@ -463,6 +775,29 @@ def create_app(frontend_dir: Optional[Union[str, os.PathLike[str]]] = None) -> F
             "service": "steganografia",
             "methods": METHOD_REGISTRY.names(),
         })
+
+    @app.post("/api/v1/steganalysis/probability")
+    def steganalysis_probability():
+        uploaded_file = request.files.get("file")
+        if uploaded_file is None:
+            raise BadRequest("Brakuje pola 'file'.")
+
+        image_data = uploaded_file.read()
+        raw_prior = request.form.get("prior_stego")
+        if raw_prior is None:
+            result = analyze_stego_probability(image_data)
+        else:
+            try:
+                prior_stego = float(raw_prior)
+            except ValueError as exc:
+                raise BadRequest(
+                    "Pole 'prior_stego' musi być liczbą z przedziału (0, 1)."
+                ) from exc
+            result = analyze_stego_probability(
+                image_data,
+                prior_stego=prior_stego,
+            )
+        return jsonify(result)
 
     @app.get("/api/v1/openapi.json")
     def openapi_json():
