@@ -1,8 +1,10 @@
 'use strict';
 
 const registry = typeof module !== 'undefined' ? require('./method-registry.js') : MethodRegistry;
+const probability = typeof module !== 'undefined' ? require('./probability.js') : (typeof StegoProbability !== 'undefined' ? StegoProbability : null);
 
 function uploadConfig(method, mode = 'crypt') {
+  if (mode === 'analyze') return { format: 'PNG or JPEG', mime: ['image/png', 'image/jpeg'], extensions: ['.png', '.jpg', '.jpeg'], accept: 'image/png,image/jpeg,.png,.jpg,.jpeg' };
   return method?.operations?.[mode === 'crypt' ? 'embed' : 'extract']?.input || null;
 }
 
@@ -11,7 +13,7 @@ function validateUpload(file, method, mode = 'crypt') {
   if (!config) return 'The API does not document supported image formats for this method and mode.';
   if (!file) return 'Choose an image first.';
   const extensionMatches = config.extensions.some((extension) => file.name.toLowerCase().endsWith(extension));
-  if (file.type ? file.type !== config.mime : !extensionMatches) return `Choose a ${config.format} image for this method and mode.`;
+  if (file.type ? !(Array.isArray(config.mime) ? config.mime.includes(file.type) : file.type === config.mime) : !extensionMatches) return `Choose a ${config.format} image for this method and mode.`;
   if (!file.size) return 'This file is empty. Choose another image.';
   if (file.size > 10 * 1024 * 1024) return 'The image can be up to 10 MB.';
   return '';
@@ -71,10 +73,10 @@ if (typeof module !== 'undefined') module.exports = { uploadConfig, validateUplo
 
 if (typeof document !== 'undefined') {
   const $ = (id) => document.getElementById(id);
-  const state = { mode: 'crypt', method: '', methods: [], loading: true, file: null, sourceUrl: null, resultUrl: null, extractedUrl: null, busy: false };
+  const state = { mode: 'crypt', method: '', methods: [], probability: null, loading: true, file: null, sourceUrl: null, resultUrl: null, extractedUrl: null, busy: false };
   const filePayload = () => $('payloadType').value === 'file';
   const selectedMethod = () => state.methods.find((method) => method.name === state.method);
-  const selectedOperation = () => selectedMethod()?.operations[state.mode === 'crypt' ? 'embed' : 'extract'];
+  const selectedOperation = () => state.mode === 'analyze' ? state.probability : selectedMethod()?.operations[state.mode === 'crypt' ? 'embed' : 'extract'];
   const optionControls = new Map();
 
   function setPhase(phase) {
@@ -93,13 +95,19 @@ if (typeof document !== 'undefined') {
     $('methodSelect').disabled = state.busy || state.loading || !state.methods.length;
 
     const operation = selectedOperation();
-    $('proceedButton').disabled = state.busy || state.loading || !operation || Boolean(operation.reason) || (filePayload() && !operation.filePayload);
+    $('proceedButton').disabled = state.busy || state.loading || !operation || Boolean(operation.reason) || (state.mode !== 'analyze' && filePayload() && !operation.filePayload);
     for (const id of ['fileInput', 'dropzone', 'changeFile']) $(id).disabled = state.busy || !uploadConfig(selectedMethod(), state.mode);
-    $('proceedButton').querySelector('span').textContent = state.busy ? 'Processing…' : 'Proceed';
+    $('proceedButton').querySelector('span').textContent = state.busy ? (state.mode === 'analyze' ? 'Analyzing…' : 'Processing…') : (state.mode === 'analyze' ? 'Analyze image' : 'Proceed');
     $('stegForm').setAttribute('aria-busy', String(state.busy));
   }
 
   function clearResult() {
+    $('probabilityResult').hidden = true;
+    $('probabilityValue').textContent = '';
+    $('probabilityMeta').textContent = '';
+    $('probabilityScope').textContent = '';
+    $('probabilityNotes').replaceChildren();
+    $('probabilityNotes').hidden = true;
     window.ChangeInspector?.reset();
     window.ImageHistogram?.resetResult();
     if (state.extractedUrl) URL.revokeObjectURL(state.extractedUrl);
@@ -126,15 +134,22 @@ if (typeof document !== 'undefined') {
     const operation = selectedOperation();
     const config = uploadConfig(method, state.mode);
     const decrypt = state.mode === 'decrypt';
+    const analyzing = state.mode === 'analyze';
+    $('methodField').hidden = analyzing;
+    $('methodOptions').hidden = analyzing;
+    $('payloadTypeField').hidden = analyzing;
+    $('probabilityControls').hidden = !analyzing;
+    $('probabilityAvailability').textContent = state.loading ? 'Checking analysis availability…' : !state.probability ? 'Image analysis is unavailable on this API. The updated backend is required.' : '';
+    $('probabilityAvailability').hidden = !$('probabilityAvailability').textContent;
     $('workspace').dataset.mode = state.mode;
     const content = filePayload() ? 'a file' : 'text';
-    $('panelTitle').textContent = decrypt ? `Reveal ${content} from an image` : `Hide ${content} in an image`;
-    $('panelDescription').textContent = decrypt
+    $('panelTitle').textContent = analyzing ? 'Analyze an image' : decrypt ? `Reveal ${content} from an image` : `Hide ${content} in an image`;
+    $('panelDescription').textContent = analyzing ? 'Estimate whether a PNG or JPEG contains hidden data, without the original image or a key.' : decrypt
       ? `Upload an image and recover its hidden ${filePayload() ? 'photo or file' : 'message'}${method ? ` with ${method.label}` : ''}.`
       : `Choose a carrier image and hide ${filePayload() ? 'a photo or any file' : 'your message'}${method ? ` with ${method.label}` : ''}.`;
-    $('sectionKicker').textContent = decrypt ? 'Reveal information' : 'Hide information';
-    $('messageField').hidden = decrypt || filePayload();
-    $('payloadFileField').hidden = decrypt || !filePayload();
+    $('sectionKicker').textContent = analyzing ? 'Statistical analysis' : decrypt ? 'Reveal information' : 'Hide information';
+    $('messageField').hidden = analyzing || decrypt || filePayload();
+    $('payloadFileField').hidden = analyzing || decrypt || !filePayload();
     $('payloadSupport').hidden = !filePayload() || Boolean(operation?.filePayload);
     $('resultTitle').textContent = filePayload() ? 'Image with a hidden file' : 'Image with a hidden message';
     $('methodFormat').textContent = config ? `${config.format} → ${decrypt ? (filePayload() ? 'File' : 'Text') : operation?.output?.format || '?'}` : 'Format unavailable';
@@ -142,7 +157,7 @@ if (typeof document !== 'undefined') {
     $('methodNotice').textContent = !method ? '' : operation?.reason ||
       `No ${decrypt ? 'extract' : 'embed'} HTTP route is documented for ${method.label}. Processing is unavailable; no other method will be used instead.`;
     $('fileInput').accept = config?.accept || '';
-    $('fileStatus').textContent = state.file ? (decrypt ? 'Ready to extract' : 'Ready to encode') : config ? `${config.format} only · Up to 10 MB` : 'Upload unavailable';
+    $('fileStatus').textContent = state.file ? (analyzing ? 'Ready to analyze' : decrypt ? 'Ready to extract' : 'Ready to encode') : config ? `${config.format} only · Up to 10 MB` : 'Upload unavailable';
     $('fileLabel').textContent = config ? `${config.format} image` : 'Carrier image';
     $('dropzoneTitle').textContent = config ? `Drop a ${config.format} image here` : 'Select a method with a supported API contract';
     document.querySelectorAll('.mode-button').forEach((tab) => {
@@ -223,6 +238,7 @@ if (typeof document !== 'undefined') {
     updateControls();
     try {
       const result = await registry.load();
+      state.probability = result.probability || null;
       state.methods = result.methods;
       state.method = state.methods.some((method) => method.name === state.method) ? state.method : state.methods[0]?.name || '';
       $('methodSelect').replaceChildren();
@@ -235,6 +251,7 @@ if (typeof document !== 'undefined') {
       $('methodSelect').value = state.method;
       $('registryStatus').textContent = result.warning || (state.methods.length ? '' : 'The API advertised no methods.');
     } catch (error) {
+      state.probability = null;
       state.methods = [];
       state.method = '';
       $('methodSelect').replaceChildren();
@@ -301,6 +318,7 @@ if (typeof document !== 'undefined') {
   }
 
   async function processImage() {
+    if (state.mode === 'analyze') return analyzeImage();
     const method = selectedMethod();
     const operation = selectedOperation();
     if (state.busy || state.loading || !operation || operation.reason || (filePayload() && !operation.filePayload)) return;
@@ -395,6 +413,40 @@ if (typeof document !== 'undefined') {
     }
   }
 
+  async function analyzeImage() {
+    if (state.busy || state.loading || !state.probability) return;
+    clearResult();
+    const error = validateUpload(state.file, null, 'analyze');
+    if (error) { $('fileError').textContent = error; $('dropzone').focus(); return; }
+    try { probability.parsePrior($('priorStego').value); }
+    catch (error) { $('processMessage').textContent = error.message; $('priorStego').focus(); return; }
+    $('fileError').textContent = '';
+    state.busy = true;
+    updateControls();
+    setPhase('processing');
+    $('fileStatus').textContent = 'Analyzing image…';
+    try {
+      const data = await probability.analyze(state.file, $('priorStego').value, state.probability);
+      const view = probability.presentation(data);
+      $('probabilityValue').textContent = view.percent;
+      $('probabilityMeta').textContent = view.meta;
+      $('probabilityScope').textContent = view.scope;
+      for (const note of view.notes) {
+        const item = document.createElement('li'); item.textContent = note; $('probabilityNotes').append(item);
+      }
+      $('probabilityNotes').hidden = !view.notes.length;
+      $('probabilityResult').hidden = false;
+      setPhase('success');
+      $('fileStatus').textContent = 'Image analyzed';
+    } catch (error) {
+      clearResult();
+      setPhase('error');
+      $('fileStatus').textContent = 'Ready to analyze';
+      $('processMessage').textContent = error.name === 'TimeoutError' ? 'Analysis timed out. Try a smaller image or retry.' : error instanceof TypeError ? 'Could not reach the analysis API. Check your connection and retry.' : error.message || 'Image analysis failed. No estimate was produced.';
+    } finally { state.busy = false; updateControls(); }
+  }
+
+  $('priorStego').addEventListener('input', () => { if (!state.busy) { clearResult(); renderContext(); } });
   $('methodSelect').addEventListener('change', () => changeContext(state.mode, $('methodSelect').value));
   $('payloadType').addEventListener('change', () => {
     if (state.busy) return;
@@ -417,6 +469,7 @@ if (typeof document !== 'undefined') {
     $('secretMessage').value = '';
     $('payloadFileInput').value = '';
     $('payloadType').value = 'text';
+    $('priorStego').value = '50';
     $('characterCount').textContent = '0';
     renderOptions();
     removeFile();
@@ -427,7 +480,7 @@ if (typeof document !== 'undefined') {
     tab.addEventListener('keydown', (event) => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
-      const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs[1] : tabs[1 - index];
+      const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs[tabs.length - 1] : tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
       changeContext(next.dataset.mode, state.method);
       next.focus();
     });

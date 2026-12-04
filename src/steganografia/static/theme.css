@@ -22,7 +22,7 @@ button, select, textarea, input, .mode-switch, .tool-panel,
 .primary-button, .mode-button, .inspect-toggle, .inspector-secondary, .media-select-button,
 .file-preview, .result-media, .result-status, .coordinate-input,
 .media-select-list, .media-select-option { border-radius: 0; }
-select, textarea, input[type="password"], input[type="text"],
+select, textarea, input[type="password"], input[type="text"], #priorStego,
 .method-options input:not([type="checkbox"]) {
   border-radius: 0;
   width: 100%;
@@ -67,7 +67,7 @@ textarea::placeholder, input::placeholder { color: #a3a3a3; }
 .field-label-row label, .file-meta strong { color: #e3e3e3; }
 .field-label-row > span, .file-meta small, .file-icon,
 .extracted-block > p, .result-media > p { color: #aaa; }
-.mode-switch { border-color: var(--line); background: #111; }
+.mode-switch { border-color: var(--line); background: #111; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .mode-button.active { color: #f0f0f0; background: #303030; box-shadow: inset 0 0 0 1px #555; }
 .dropzone { border-color: #555; border-radius: 15px; background: #111; }
 .dropzone:hover, .dropzone.dragging { border-color: #aaa; background: #222; }
@@ -97,7 +97,14 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 }
 .coordinate-input input { min-height: 0; padding: 0; border: 0; background: transparent; }
 .coordinate-input input:focus-visible { outline: none; }
+.mode-button { min-width: 0; }
+.probability-result { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.probability-result h3 { margin: 0 0 10px; font-size: .95rem; font-weight: 600; }
+.probability-result output { display: block; font-size: 2rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.probability-result .field-hint { margin-top: 12px; line-height: 1.6; }
+.probability-notes { margin: 14px 0; padding-left: 20px; color: var(--muted-strong); font-size: .8rem; line-height: 1.6; }
 @media (max-width: 540px) {
+  .mode-button { gap: 5px; padding-inline: 8px; }
   .field-label-row { gap: 10px; }
   .field-label-row > span { min-width: 0; overflow-wrap: anywhere; }
 }

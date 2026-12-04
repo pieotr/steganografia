@@ -4,6 +4,7 @@
 // MethodMetadata is NOT published by either endpoint. Never infer a route
 // from a health name, or substitute one registered algorithm for another.
 const MethodRegistry = (() => {
+  const probability = typeof module !== 'undefined' ? require('./probability.js') : StegoProbability;
   const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
   const isObject = (value) => value && typeof value === 'object' && !Array.isArray(value);
   const validName = (value) => typeof value === 'string' && /^[a-z0-9][a-z0-9_-]*$/.test(value);
@@ -116,6 +117,7 @@ const MethodRegistry = (() => {
     const value = (index) => results[index].status === 'fulfilled' ? results[index].value : null;
     return {
       methods: discover(value(0), value(1)),
+      probability: probability.discover(value(1)),
       warning: results.filter((result) => result.status === 'rejected').map((result) => result.reason.message || 'API discovery failed.').join(' '),
     };
   }
