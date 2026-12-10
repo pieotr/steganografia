@@ -20,6 +20,27 @@ function validateUpload(file, method, mode = 'crypt') {
   return '';
 }
 
+function isHeic(file) {
+  const name = (file?.name || '').toLowerCase();
+  return ['image/heic', 'image/heif'].includes(file?.type) || name.endsWith('.heic') || name.endsWith('.heif');
+}
+
+// Browsers other than Safari cannot display HEIC, so the server converts the
+// photo once to lossless PNG; preview, histogram and inspector then use it.
+async function convertHeic(file, fetchImpl = fetch) {
+  const payload = new FormData();
+  payload.append('file', file);
+  const response = await fetchImpl('/api/v1/convert/heic', {
+    method: 'POST', body: payload, signal: AbortSignal.timeout(120000), redirect: 'error',
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(typeof data?.error === 'string' ? data.error : 'Could not convert the HEIC photo.');
+  }
+  const blob = await response.blob();
+  return new File([blob], file.name.replace(/\.(heic|heif)$/i, '') + '.png', { type: 'image/png' });
+}
+
 function decodeImage(data, method) {
   const config = method?.operations?.embed?.output;
   if (!config || data.success !== true || data.method !== method.name || data.format !== config.format || typeof data.image_base64 !== 'string' || !data.image_base64) {
@@ -70,7 +91,7 @@ function apiErrorMessage(data, status, mode = 'crypt') {
   return 'The API could not process this image. Check the image, hidden content and method options, then try again.';
 }
 
-if (typeof module !== 'undefined') module.exports = { uploadConfig, validateUpload, decodeImage, decodeFile, apiErrorMessage };
+if (typeof module !== 'undefined') module.exports = { uploadConfig, validateUpload, isHeic, convertHeic, decodeImage, decodeFile, apiErrorMessage };
 
 if (typeof document !== 'undefined') {
   const $ = (id) => document.getElementById(id);
@@ -287,13 +308,30 @@ if (typeof document !== 'undefined') {
     renderContext();
   }
 
-  function showFile(file) {
+  async function showFile(file) {
     if (state.busy || !file) return;
     const error = validateUpload(file, selectedMethod(), state.mode);
     if (error) {
       $('fileError').textContent = error;
       $('fileInput').value = '';
       return;
+    }
+    if (isHeic(file)) {
+      state.busy = true;
+      updateControls();
+      $('fileError').textContent = '';
+      $('fileStatus').textContent = 'Converting HEIC photo…';
+      try {
+        file = await convertHeic(file);
+      } catch (conversionError) {
+        $('fileError').textContent = conversionError.message;
+        $('fileInput').value = '';
+        return;
+      } finally {
+        state.busy = false;
+        updateControls();
+        renderContext();
+      }
     }
     removeFile();
     state.file = file;

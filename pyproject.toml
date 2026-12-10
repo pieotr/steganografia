@@ -7,7 +7,7 @@ name = "steganografia"
 version = "0.1.0"
 description = "Ramka UTF-8 dla steganografii LSB w obrazach"
 requires-python = ">=3.9"
-dependencies = ["numpy>=1.24", "Pillow>=10", "Flask>=3.0.0,<4"]
+dependencies = ["numpy>=1.24", "Pillow>=10", "Flask>=3.0.0,<4", "pillow-heif>=0.16"]
 
 [project.scripts]
 steganografia = "steganografia.cli:main"

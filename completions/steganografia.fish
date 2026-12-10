@@ -12,4 +12,5 @@ complete -c steganografia -n '__fish_seen_subcommand_from extract' -s o -l outpu
 complete -c steganografia -n '__fish_seen_subcommand_from extract' -l output-file -r -d 'Zapisz bajty payloadu do pliku'
 complete -c steganografia -n '__fish_seen_subcommand_from embed extract' -l overwrite -d 'Zezwól na nadpisanie pliku'
 complete -c steganografia -n '__fish_seen_subcommand_from embed extract capacity jpeg' -a '(__fish_complete_suffix .png)' -d 'Plik obrazu'
+complete -c steganografia -n '__fish_seen_subcommand_from embed capacity' -a '(__fish_complete_suffix .heic; __fish_complete_suffix .HEIC)' -d 'Zdjęcie HEIC (nośnik)'
 complete -c steganografia -n '__fish_seen_subcommand_from jpeg' -l overwrite -d 'Zezwól na nadpisanie pliku'

@@ -1,4 +1,9 @@
-"""Odczyt PNG do osadzania i ekstrakcji oraz bezstratny zapis RGB."""
+"""Odczyt PNG/HEIC do osadzania, PNG do ekstrakcji oraz bezstratny zapis RGB.
+
+HEIC/HEIF (format zdjęć Apple) jest akceptowany wyłącznie jako obraz nośnika:
+dekodujemy go do 8-bitowego RGB, a wynik zawsze zapisujemy bezstratnie.
+Ponowne kodowanie do HEIC jest stratne i zniszczyłoby osadzone bity.
+"""
 
 import os
 from os import PathLike
@@ -15,6 +20,10 @@ MAX_FILE_BYTES = 64 * 1024 * 1024
 MAX_PIXELS = 16_000_000
 MAX_DIMENSION = 16_384
 _INPUT_MODES = {"1", "L", "LA", "P", "RGB", "RGBA"}
+_HEIF_BRANDS = {
+    b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs",
+    b"mif1", b"msf1",
+}
 
 
 class ImageError(ValueError):
@@ -31,6 +40,39 @@ def _check_size(width: int, height: int) -> None:
         )
 
 
+def is_heif(header: bytes) -> bool:
+    """Rozpoznaj kontener HEIF/HEIC po polu ``ftyp`` (bez dekodowania)."""
+    if len(header) < 12 or header[4:8] != b"ftyp":
+        return False
+    box_size = int.from_bytes(header[:4], "big")
+    brands = [header[8:12]]
+    end = min(len(header), box_size) if box_size >= 16 else 12
+    brands.extend(header[offset:offset + 4] for offset in range(16, end - 3, 4))
+    return any(brand in _HEIF_BRANDS for brand in brands)
+
+
+def _register_heif() -> None:
+    try:
+        from pillow_heif import register_heif_opener
+    except ImportError as exc:  # pragma: no cover - zależy od środowiska
+        raise ImageError(
+            "Obsługa HEIC wymaga pakietu pillow-heif (pip install pillow-heif)"
+        ) from exc
+    register_heif_opener()
+
+
+def _decode_heif(stream) -> np.ndarray:
+    _register_heif()
+    with Image.open(stream) as source:
+        if source.format not in {"HEIF", "HEIC"}:
+            raise ImageError("Nieobsługiwany format obrazu; wymagany PNG lub HEIC")
+        _check_size(*source.size)
+        # pillow-heif stosuje już obrót/odbicie z kontenera (irot/imir),
+        # a obrazy 10/12-bitowe redukuje do 8 bitów na kanał.
+        source.load()
+        return np.array(source.convert("RGB"), dtype=np.uint8)
+
+
 def _read_png(path: Union[str, PathLike[str]], *, normalize: bool) -> np.ndarray:
     try:
         with warnings.catch_warnings():
@@ -38,11 +80,18 @@ def _read_png(path: Union[str, PathLike[str]], *, normalize: bool) -> np.ndarray
             with open(path, "rb") as stream:
                 if os.fstat(stream.fileno()).st_size > MAX_FILE_BYTES:
                     raise ImageError(f"Plik przekracza limit {MAX_FILE_BYTES} bajtów")
-                header = stream.read(29)
+                header = stream.read(64)
                 stream.seek(0)
+                if is_heif(header):
+                    if not normalize:
+                        raise ImageError(
+                            "HEIC może być tylko obrazem nośnika; ekstrakcja wymaga "
+                            "PNG, bo stratna kompresja HEIC niszczy osadzone bity"
+                        )
+                    return _decode_heif(stream)
                 with Image.open(stream) as source:
                     if source.format != "PNG":
-                        raise ImageError("Nieobsługiwany format obrazu; wymagany PNG")
+                        raise ImageError("Nieobsługiwany format obrazu; wymagany PNG lub HEIC")
                     _check_size(*source.size)
                     # Pillow potrafi po cichu zredukować 16-bitowy RGB do 8 bitów.
                     # Głębię sprawdzamy więc w IHDR, przed dekodowaniem pikseli.
@@ -75,10 +124,11 @@ def _read_png(path: Union[str, PathLike[str]], *, normalize: bool) -> np.ndarray
 
 
 def load_cover(path: Union[str, PathLike[str]]) -> np.ndarray:
-    """Wczytaj statyczny PNG i znormalizuj do uint8 RGB przed osadzaniem.
+    """Wczytaj statyczny PNG lub HEIC i znormalizuj do uint8 RGB przed osadzaniem.
 
-    Obsługuje 1, L, LA, P, RGB, RGBA o głębi do 8 bitów. Alfa jest
+    PNG: tryby 1, L, LA, P, RGB, RGBA o głębi do 8 bitów. Alfa jest
     pomijana bez mieszania z tłem; paleta i skala szarości rozwijane do RGB.
+    HEIC/HEIF: główny obraz kontenera, z zastosowaną orientacją, jako 8-bit RGB.
     """
     return _read_png(path, normalize=True)
 
@@ -130,4 +180,4 @@ def save_png(
             temporary.unlink(missing_ok=True)
 
 
-__all__ = ["ImageError", "load_cover", "load_stego", "save_png"]
+__all__ = ["ImageError", "is_heif", "load_cover", "load_stego", "save_png"]

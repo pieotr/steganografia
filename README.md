@@ -85,6 +85,21 @@ steganografia embed oryginal.png wiadomosc.png --text "Zażółć gęślą jaź�
 steganografia extract wiadomosc.png > odzyskany.txt
 ```
 
+### Zdjęcia HEIC z iPhone'a
+
+Każda metoda przyjmuje jako obraz nośnika także zdjęcie HEIC/HEIF (domyślny
+format aparatu Apple; obsługa przez pakiet `pillow-heif`). Zdjęcie jest
+dekodowane do 8-bitowego RGB z zastosowaną orientacją, a wynik zapisywany jest
+jak zwykle jako PNG (LSB) lub JPEG (metody DCT):
+
+```sh
+steganografia embed IMG_0001.HEIC wiadomosc.png --text "Tajna wiadomość"
+steganografia f5 embed IMG_0001.HEIC wiadomosc.jpg --text "Tajna wiadomość"
+```
+
+Wynik nie może być HEIC-iem: ponowna stratna kompresja HEVC zniszczyłaby
+osadzone bity, dlatego `extract` i steganaliza odrzucają pliki HEIC.
+
 Możesz też wczytać wiadomość bezpośrednio z pliku TXT i zapisać odzyskany
 tekst bez przekierowania powłoki:
 

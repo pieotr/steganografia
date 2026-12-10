@@ -34,7 +34,7 @@ import os
 from pathlib import Path
 from typing import Any, Optional, Sequence, Union
 
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, Response, jsonify, request, send_from_directory
 from werkzeug.exceptions import BadRequest, HTTPException, MethodNotAllowed
 
 from .api import (
@@ -44,6 +44,7 @@ from .api import (
     read_jpeg_bytes,
     read_png_bytes,
 )
+from .images import is_heif
 from .steganalysis import analyze_stego_probability, analyze_stego_windows
 
 
@@ -463,6 +464,38 @@ def build_openapi_spec() -> dict[str, Any]:
                 },
             }
         },
+        "/convert/heic": {
+            "post": {
+                "summary": "Konwersja zdjęcia HEIC/HEIF (Apple) do PNG",
+                "description": (
+                    "Dekoduje główny obraz HEIC/HEIF do 8-bitowego RGB z zastosowaną "
+                    "orientacją i zwraca bezstratny PNG. Endpointy embed/capacity "
+                    "przyjmują HEIC bezpośrednio; ta konwersja służy m.in. do podglądu "
+                    "w przeglądarkach, które nie dekodują HEIC."
+                ),
+                "requestBody": {
+                    "required": True,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "file": {"type": "string", "format": "binary", "description": "Zdjęcie HEIC/HEIF"},
+                                },
+                                "required": ["file"],
+                            }
+                        }
+                    },
+                },
+                "responses": {
+                    "200": {
+                        "description": "Obraz PNG",
+                        "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}},
+                    },
+                    **standard_error_responses,
+                },
+            }
+        },
         "/steganalysis/windows": {
             "post": {
                 "summary": "Okienkowa steganaliza sekwencyjnego LSB/JSteg",
@@ -718,6 +751,10 @@ def build_openapi_spec() -> dict[str, Any]:
                     "summary": summary,
                     "x-steganography": {
                         "input_format": operation_input.upper(),
+                        "input_formats": (
+                            [output_format.upper()] if operation == "extract"
+                            else [fmt.upper() for fmt in input_formats]
+                        ),
                         "output_format": output_format.upper(),
                     },
                     "requestBody": {
@@ -806,11 +843,14 @@ def _resolve_method(method_name: str):
         raise ValueError(str(exc)) from exc
 
 
-def _read_method_input(uploaded_file, image_format: str) -> bytes:
-    """Wczytaj przesłany obraz zgodnie z formatem z metadanych metody."""
+def _read_method_input(uploaded_file, image_format: str, *, cover: bool = False) -> bytes:
+    """Wczytaj przesłany obraz zgodnie z formatem z metadanych metody.
+
+    Obraz nośnika (``cover=True``) może być też HEIC; jest wtedy konwertowany do PNG.
+    """
     normalized_format = image_format.lower()
     if normalized_format in {"png"}:
-        return read_png_bytes(uploaded_file)
+        return read_png_bytes(uploaded_file, allow_heif=cover)
     if normalized_format in {"jpg", "jpeg"}:
         return read_jpeg_bytes(uploaded_file)
     raise BadRequest(f"Nieobsługiwany format obrazu wejściowego: {image_format}.")
@@ -890,6 +930,17 @@ def create_app(frontend_dir: Optional[Union[str, os.PathLike[str]]] = None) -> F
                 prior_stego=prior_stego,
             )
         return jsonify(result)
+
+    @app.post("/api/v1/convert/heic")
+    def convert_heic():
+        uploaded_file = request.files.get("file")
+        if uploaded_file is None:
+            raise BadRequest("Brakuje pola 'file'.")
+        head = uploaded_file.stream.read(64)
+        if not is_heif(head):
+            raise BadRequest("Przesłany plik nie jest zdjęciem HEIC/HEIF.")
+        png = read_png_bytes(uploaded_file, allow_heif=True)
+        return Response(png, mimetype="image/png")
 
     @app.post("/api/v1/steganalysis/windows")
     def steganalysis_windows():
@@ -975,7 +1026,7 @@ def create_app(frontend_dir: Optional[Union[str, os.PathLike[str]]] = None) -> F
 
         @app.post(f"{route_prefix}/capacity", endpoint=f"{method_name}_capacity")
         def capacity(method=method, method_name=method_name):
-            cover = _read_method_input(request.files.get("file"), input_format)
+            cover = _read_method_input(request.files.get("file"), input_format, cover=True)
             stats = method.capacity_bytes(cover, **_method_options(method))
             return jsonify({
                 "method": method_name,
@@ -993,7 +1044,7 @@ def create_app(frontend_dir: Optional[Union[str, os.PathLike[str]]] = None) -> F
                 raise BadRequest("Podaj dokładnie jedno z pól 'text' lub 'payload_file'.")
             if payload_file is None and text is None:
                 raise BadRequest("Brakuje pola 'text'.")
-            cover = _read_method_input(request.files.get("file"), input_format)
+            cover = _read_method_input(request.files.get("file"), input_format, cover=True)
             if payload_file is not None:
                 filename = payload_file.filename
                 if not filename:

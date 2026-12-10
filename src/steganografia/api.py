@@ -22,7 +22,7 @@ import numpy as np
 from PIL import Image
 
 from .frame import FrameError, pack, pack_bytes, unpack, unpack_bytes
-from .images import ImageError, load_cover, load_stego, save_png
+from .images import ImageError, is_heif, load_cover, load_stego, save_png
 from .lsb import capacity_bytes, embed_frame, extract_frame, payload_capacity_bytes
 from .jsteg import (
     embed_jpeg as jsteg_embed_jpeg,
@@ -117,7 +117,7 @@ class LSBMethod(SteganographyMethod):
 
     name = "lsb"
     metadata = MethodMetadata(
-        name="lsb", label="LSB", input_formats=("png",), output_format="png", options={}
+        name="lsb", label="LSB", input_formats=("png", "heic"), output_format="png", options={}
     )
 
     def capacity(self, image: np.ndarray) -> dict[str, int]:
@@ -198,7 +198,7 @@ class _JpegMethod(SteganographyMethod):
 class JStegMethod(_JpegMethod):
     name = "jsteg"
     metadata = MethodMetadata(
-        name="jsteg", label="JSteg", input_formats=("png",), output_format="jpeg", options={}
+        name="jsteg", label="JSteg", input_formats=("png", "heic"), output_format="jpeg", options={}
     )
 
 
@@ -206,14 +206,14 @@ class JStegMFMethod(_JpegMethod):
     name = "jsteg-mf"
     mf = True
     metadata = MethodMetadata(
-        name="jsteg-mf", label="JSteg-MF", input_formats=("png",), output_format="jpeg", options={}
+        name="jsteg-mf", label="JSteg-MF", input_formats=("png", "heic"), output_format="jpeg", options={}
     )
 
 
 class F5Method(SteganographyMethod):
     name = "f5"
     metadata = MethodMetadata(
-        name="f5", label="F5", input_formats=("png",), output_format="jpeg",
+        name="f5", label="F5", input_formats=("png", "heic"), output_format="jpeg",
         options={"key": {"type": "string", "required": False, "default": F5_DEFAULT_KEY}},
     )
 
@@ -259,7 +259,7 @@ class OutGuessMethod(SteganographyMethod):
     metadata = MethodMetadata(
         name="outguess",
         label="OutGuess",
-        input_formats=("png",),
+        input_formats=("png", "heic"),
         output_format="jpeg",
         options={
             "key": {
@@ -316,7 +316,7 @@ class NSF5Method(SteganographyMethod):
     metadata = MethodMetadata(
         name="nsf5",
         label="nsF5",
-        input_formats=("png",),
+        input_formats=("png", "heic"),
         output_format="jpeg",
         options={
             "key": {
@@ -486,18 +486,34 @@ def _temporary_output(suffix: str) -> _TemporaryPath:
     return _TemporaryPath(stream.name)
 
 
-def read_png_bytes(file_storage: Any) -> bytes:
-    """Wczytaj bajty pliku PNG z żądania multipart."""
+def read_png_bytes(file_storage: Any, *, allow_heif: bool = False) -> bytes:
+    """Wczytaj bajty pliku PNG z żądania multipart.
+
+    Z ``allow_heif=True`` (obraz nośnika) akceptuje też HEIC/HEIF i od razu
+    konwertuje go do bezstratnego PNG, więc dalsze metody widzą zwykły PNG.
+    """
     if file_storage is None:
         raise ValueError("Brakuje pliku 'file'.")
     file_storage.seek(0)
     payload = file_storage.read()
     if not payload:
         raise ValueError("Przesłany plik jest pusty.")
+    if is_heif(payload[:64]):
+        if not allow_heif:
+            raise ValueError(
+                "HEIC może być tylko obrazem nośnika; do ekstrakcji prześlij wynikowy PNG/JPEG."
+            )
+        try:
+            return save_png_to_bytes(load_png_from_bytes(payload, mode="cover"))
+        except ImageError as exc:
+            raise ValueError(f"Nie można odczytać pliku HEIC: {exc}") from exc
     try:
         with Image.open(io.BytesIO(payload)) as image:
             if image.format != "PNG":
-                raise ValueError("Obsługiwany jest tylko format PNG.")
+                raise ValueError(
+                    "Obsługiwany jest format PNG lub HEIC." if allow_heif
+                    else "Obsługiwany jest tylko format PNG."
+                )
             image.verify()
     except Exception as exc:  # pragma: no cover - obsługa błędu wejścia
         raise ValueError("Nie można odczytać pliku PNG.") from exc

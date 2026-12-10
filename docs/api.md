@@ -231,6 +231,8 @@ Materiał prezentacyjny z diagramem UML i przebiegiem działania rejestru:
 ## Uwagi integracyjne
 
 - LSB przyjmuje i zwraca PNG. Metody JPEG (np. JSteg) przyjmują PNG podczas osadzania, a zwracają i odczytują JPEG.
+- `capacity` i `embed` każdej metody przyjmują też zdjęcie HEIC/HEIF (format Apple); serwer dekoduje je do RGB i dalej traktuje jak PNG. `extract` HEIC odrzuca (`400`), bo wynik osadzania nigdy nie jest HEIC. OpenAPI publikuje to w `x-steganography.input_formats` (`["PNG", "HEIC"]`).
+- `POST /api/v1/convert/heic` (pole `file`) zwraca zdjęcie HEIC/HEIF jako bezstratny PNG (`image/png`). Frontend używa go do podglądu, bo przeglądarki poza Safari nie wyświetlają HEIC.
 - Żądania są form-data, więc frontend może wysyłać plik bezpośrednio z formularza.
 - Odpowiedzi API są w formacie JSON; wygenerowany obraz jest zwracany jako `image_base64`, a odzyskany plik jako `file_base64`.
 - Endpointy są nazwane według metody (`lsb`, `jsteg`, `f5`…), a metody JPEG korzystają z 13-bajtowej ramki STEG v1.

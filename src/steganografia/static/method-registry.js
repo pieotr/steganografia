@@ -12,7 +12,22 @@ const MethodRegistry = (() => {
   const formats = {
     PNG: { format: 'PNG', mime: 'image/png', extension: 'png', extensions: ['.png'], accept: 'image/png,.png' },
     JPEG: { format: 'JPEG', mime: 'image/jpeg', extension: 'jpg', extensions: ['.jpg', '.jpeg'], accept: 'image/jpeg,.jpg,.jpeg' },
+    // Cover-only: the server decodes Apple HEIC/HEIF; results are never HEIC.
+    HEIC: { format: 'HEIC', mime: ['image/heic', 'image/heif'], extension: 'heic', extensions: ['.heic', '.heif'], accept: 'image/heic,image/heif,.heic,.heif' },
   };
+  const asList = (value) => (Array.isArray(value) ? value : [value]);
+  // Merge several documented formats into one upload contract, e.g. PNG or HEIC.
+  function mergeFormats(names) {
+    const known = names.filter((name, index) => typeof name === 'string' && own(formats, name) && names.indexOf(name) === index).map((name) => formats[name]);
+    if (known.length < 2) return known[0] || null;
+    return {
+      ...known[0],
+      format: known.map((entry) => entry.format).join(' or '),
+      mime: known.flatMap((entry) => asList(entry.mime)),
+      extensions: known.flatMap((entry) => entry.extensions),
+      accept: known.map((entry) => entry.accept).join(','),
+    };
+  }
   // Compatibility information verified in baseline 53897ef and upstream
   // f19b1c8 server.py; this does not determine the discovered method list.
   const legacyOutput = { lsb: 'PNG', dct: 'JPEG', 'jsteg-mf': 'JPEG', f5: 'JPEG' };
@@ -79,7 +94,9 @@ const MethodRegistry = (() => {
     const metadata = post['x-steganography'];
     const inputFormat = metadata?.input_format || (own(legacyOutput, name) ? (action === 'embed' ? 'PNG' : legacyOutput[name]) : null);
     const outputFormat = metadata?.output_format || (own(legacyOutput, name) ? legacyOutput[name] : null);
-    const input = typeof inputFormat === 'string' && own(formats, inputFormat) ? formats[inputFormat] : null;
+    const inputFormats = action === 'embed' && Array.isArray(metadata?.input_formats) && metadata.input_formats.includes(inputFormat)
+      ? [inputFormat, ...metadata.input_formats] : [inputFormat];
+    const input = typeof inputFormat === 'string' && own(formats, inputFormat) ? mergeFormats(inputFormats) : null;
     const output = typeof outputFormat === 'string' && own(formats, outputFormat) ? formats[outputFormat] : null;
     if (!input || (action === 'embed' && !output)) reason = reason || 'The API does not document supported image formats for this method.';
     const filePayload = action === 'embed' ? Boolean(payloadChoice) : properties?.payload_type?.enum?.includes('file') === true;
