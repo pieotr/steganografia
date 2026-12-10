@@ -1,11 +1,15 @@
-/* Apply the saved appearance before styles paint; never store form data. */
+/* Restore a choice or use the system appearance before styles paint. */
 (() => {
   'use strict';
   const root = document.documentElement;
   const storageKey = 'steganography-theme';
   let theme = 'dark';
+  if (typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches) {
+    theme = 'light';
+  }
   try {
-    if (localStorage.getItem(storageKey) === 'light') theme = 'light';
+    const saved = localStorage.getItem(storageKey);
+    if (saved === 'light' || saved === 'dark') theme = saved;
   } catch (_) { /* Private/storage-restricted browsers still support toggling. */ }
   root.dataset.theme = theme;
 
