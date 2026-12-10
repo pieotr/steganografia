@@ -5,15 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Hide and reveal text, photos and files in images. Inspect changes and RGB histograms." />
     <title>Steganography</title>
+    <script src="/appearance.js?v=system2"></script>
     <link rel="icon" type="image/x-icon" href="/favicon.ico?v=02a338b" />
     <link rel="shortcut icon" href="/favicon.ico?v=02a338b" />
     <link rel="apple-touch-icon" href="/icon.png?v=02a338b" />
     <link rel="stylesheet" href="/styles.css?v=inspect1" />
     <link rel="stylesheet" href="/inspector.css?v=inspect6" />
     <link rel="stylesheet" href="/histogram.css?v=inspector1" />
-    <link rel="stylesheet" href="/theme.css?v=windows1" />
+    <link rel="stylesheet" href="/theme.css?v=light1" />
   </head>
   <body>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light theme" title="Switch to light theme">
+      <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg>
+      <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+    </button>
     <div class="ambient ambient-one"></div>
     <div class="ambient ambient-two"></div>
 
@@ -149,17 +154,6 @@
               <ul id="probabilityNotes" class="probability-notes" hidden></ul>
               <p id="probabilityScope" class="field-hint"></p>
             </section>
-            <section id="windowsResult" class="windows-result" aria-labelledby="windowsTitle" aria-live="polite" hidden>
-              <h3 id="windowsTitle">Window scan · sequential LSB / JSteg</h3>
-              <p id="windowsSummary" class="windows-summary"></p>
-              <canvas id="windowsOverlay" class="windows-overlay" role="img"></canvas>
-              <p class="field-hint windows-caption" id="windowsOverlayCaption"></p>
-              <canvas id="windowsStrip" class="windows-strip" role="img"></canvas>
-              <p class="field-hint windows-caption">Embedding stream, start → end</p>
-              <p id="windowsMeta" class="field-hint"></p>
-              <p id="windowsLegend" class="field-hint"></p>
-              <p id="windowsScope" class="field-hint"></p>
-            </section>
 
             <p class="process-message" id="processMessage" role="status"></p>
             <button class="primary-button" id="proceedButton" type="submit" disabled>
@@ -256,8 +250,7 @@
     <script src="/inspector.js?v=histogram1"></script>
     <script src="/histogram.js?v=inspector1"></script>
     <script src="/probability.js?v=probability1"></script>
-    <script src="/windows.js?v=windows1"></script>
-    <script src="/method-registry.js?v=heic1"></script>
-    <script src="/studio.js?v=heic1"></script>
+    <script src="/method-registry.js?v=probability1"></script>
+    <script src="/studio.js?v=probability1"></script>
   </body>
 </html>

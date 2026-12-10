@@ -1,5 +1,6 @@
 /* Neutral, square-edged controls. Only upload and icon frames stay rounded. */
 :root {
+  color: var(--text);
   background: #0b0b0b;
   --bg: #0b0b0b;
   --panel: rgba(20, 20, 20, .94);
@@ -108,10 +109,94 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
   .field-label-row { gap: 10px; }
   .field-label-row > span { min-width: 0; overflow-wrap: anywhere; }
 }
-.windows-result { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.windows-result h3 { margin: 0 0 10px; font-size: .95rem; font-weight: 600; }
-.windows-summary { margin: 0 0 14px; color: var(--text); line-height: 1.6; }
-.windows-overlay, .windows-strip { display: block; max-width: 100%; border: 1px solid var(--line); }
-.windows-strip { margin-top: 12px; }
-.windows-result .field-hint { margin-top: 8px; line-height: 1.6; }
-.windows-caption { font-size: .75rem; color: var(--muted); }
+
+/* A quiet corner control; the icon represents the current appearance. */
+.theme-toggle {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 11px;
+  border: 0;
+  color: var(--muted-strong);
+  background: transparent;
+  cursor: pointer;
+}
+.theme-toggle:hover { color: var(--text); background: var(--blue-soft); }
+.theme-toggle svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.theme-sun, :root[data-theme="light"] .theme-moon { display: none; }
+:root[data-theme="light"] .theme-sun { display: block; }
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  background: #fafafa;
+  --bg: #fafafa;
+  --panel: #fff;
+  --panel-soft: #f0f0f0;
+  --line: #d6d6d6;
+  --line-strong: #8a8a8a;
+  --text: #202020;
+  --muted: #616161;
+  --muted-strong: #525252;
+  --blue: #484848;
+  --blue-strong: #333;
+  --blue-soft: rgba(80, 80, 80, .08);
+  --green: rgb(25, 112, 65);
+  --danger: rgb(175, 35, 48);
+}
+:root[data-theme="light"] body { background: var(--bg); }
+:root[data-theme="light"] .ambient { display: none; }
+:root[data-theme="light"] ::selection { color: #fff; background: #525252; }
+:root[data-theme="light"] select,
+:root[data-theme="light"] textarea,
+:root[data-theme="light"] input[type="password"],
+:root[data-theme="light"] input[type="text"],
+:root[data-theme="light"] #priorStego,
+:root[data-theme="light"] .method-options input:not([type="checkbox"]) { color: var(--text); background: #fff; }
+:root[data-theme="light"] textarea::placeholder,
+:root[data-theme="light"] input::placeholder { color: #666; }
+:root[data-theme="light"] .field-label-row label,
+:root[data-theme="light"] .file-meta strong,
+:root[data-theme="light"] .dropzone strong { color: var(--text); }
+:root[data-theme="light"] .field-label-row > span,
+:root[data-theme="light"] .file-meta small,
+:root[data-theme="light"] .file-icon,
+:root[data-theme="light"] .extracted-block > p,
+:root[data-theme="light"] .result-media > p,
+:root[data-theme="light"] .dropzone small { color: var(--muted); }
+:root[data-theme="light"] .mode-switch { background: #ededed; }
+:root[data-theme="light"] .mode-button.active { color: var(--text); background: #fff; box-shadow: inset 0 0 0 1px #8a8a8a; }
+:root[data-theme="light"] .dropzone { border-color: #8a8a8a; background: #f5f5f5; }
+:root[data-theme="light"] .dropzone:hover,
+:root[data-theme="light"] .dropzone.dragging { border-color: #555; background: #eaeaea; }
+:root[data-theme="light"] .upload-icon { color: #484848; border-color: #aaa; background: #e8e8e8; }
+:root[data-theme="light"] .preview-media,
+:root[data-theme="light"] .file-preview,
+:root[data-theme="light"] .result-media,
+:root[data-theme="light"] .extracted-block textarea { border-color: var(--line); background: #f0f0f0; }
+:root[data-theme="light"] .primary-button { color: var(--text); border-color: #777; }
+:root[data-theme="light"] .primary-button:hover:not(:disabled) { border-color: #222; }
+:root[data-theme="light"] .result-status { color: var(--muted-strong); border-color: var(--line-strong); background: #ededed; }
+:root[data-theme="light"] .processing-orbit { border-color: #999; }
+:root[data-theme="light"] .processing-orbit span,
+:root[data-theme="light"] .transfer-connector span { background: #555; }
+:root[data-theme="light"] .transfer-connector svg { stroke: #555; }
+:root[data-theme="light"] .method-notice { color: rgb(126, 78, 8); }
+:root[data-theme="light"] .success-label { color: var(--green) !important; }
+:root[data-theme="light"] button:focus-visible,
+:root[data-theme="light"] textarea:focus-visible,
+:root[data-theme="light"] input:focus-visible,
+:root[data-theme="light"] select:focus-visible { outline-color: #555; }
+:root[data-theme="light"] .coordinate-input input { background: transparent; }
+/* Analytical RGB plots retain their dark canvas and original data colors. */
+:root[data-theme="light"] .histogram-channel-0 { color: rgb(170, 35, 35); }
+:root[data-theme="light"] .histogram-channel-1 { color: rgb(30, 112, 48); }
+:root[data-theme="light"] .histogram-channel-2 { color: rgb(35, 88, 160); }
+@media (max-width: 540px) {
+  .brand-bar { min-height: 44px; padding-inline: 48px; }
+  .theme-toggle { top: max(18px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); }
+}
