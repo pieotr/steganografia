@@ -2,6 +2,7 @@
 
 const registry = typeof module !== 'undefined' ? require('./method-registry.js') : MethodRegistry;
 const probability = typeof module !== 'undefined' ? require('./probability.js') : (typeof StegoProbability !== 'undefined' ? StegoProbability : null);
+const windowScan = typeof module !== 'undefined' ? require('./windows.js') : (typeof StegoWindows !== 'undefined' ? StegoWindows : null);
 
 function uploadConfig(method, mode = 'crypt') {
   if (mode === 'analyze') return { format: 'PNG or JPEG', mime: ['image/png', 'image/jpeg'], extensions: ['.png', '.jpg', '.jpeg'], accept: 'image/png,image/jpeg,.png,.jpg,.jpeg' };
@@ -73,7 +74,7 @@ if (typeof module !== 'undefined') module.exports = { uploadConfig, validateUplo
 
 if (typeof document !== 'undefined') {
   const $ = (id) => document.getElementById(id);
-  const state = { mode: 'crypt', method: '', methods: [], probability: null, loading: true, file: null, sourceUrl: null, resultUrl: null, extractedUrl: null, busy: false };
+  const state = { mode: 'crypt', method: '', methods: [], probability: null, windows: null, loading: true, file: null, sourceUrl: null, resultUrl: null, extractedUrl: null, busy: false };
   const filePayload = () => $('payloadType').value === 'file';
   const selectedMethod = () => state.methods.find((method) => method.name === state.method);
   const selectedOperation = () => state.mode === 'analyze' ? state.probability : selectedMethod()?.operations[state.mode === 'crypt' ? 'embed' : 'extract'];
@@ -108,6 +109,8 @@ if (typeof document !== 'undefined') {
     $('probabilityScope').textContent = '';
     $('probabilityNotes').replaceChildren();
     $('probabilityNotes').hidden = true;
+    $('windowsResult').hidden = true;
+    for (const id of ['windowsSummary', 'windowsMeta', 'windowsLegend', 'windowsScope', 'windowsOverlayCaption']) $(id).textContent = '';
     window.ChangeInspector?.reset();
     window.ImageHistogram?.resetResult();
     if (state.extractedUrl) URL.revokeObjectURL(state.extractedUrl);
@@ -239,6 +242,7 @@ if (typeof document !== 'undefined') {
     try {
       const result = await registry.load();
       state.probability = result.probability || null;
+      state.windows = result.windows || null;
       state.methods = result.methods;
       state.method = state.methods.some((method) => method.name === state.method) ? state.method : state.methods[0]?.name || '';
       $('methodSelect').replaceChildren();
@@ -252,6 +256,7 @@ if (typeof document !== 'undefined') {
       $('registryStatus').textContent = result.warning || (state.methods.length ? '' : 'The API advertised no methods.');
     } catch (error) {
       state.probability = null;
+      state.windows = null;
       state.methods = [];
       state.method = '';
       $('methodSelect').replaceChildren();
@@ -413,6 +418,35 @@ if (typeof document !== 'undefined') {
     }
   }
 
+  // Window scan is supplementary: its failure is reported in its own section
+  // and never hides the probability estimate.
+  async function renderWindows(request, file) {
+    $('windowsResult').hidden = false;
+    try {
+      const data = await request;
+      const view = windowScan.presentation(data);
+      $('windowsSummary').textContent = view.summary;
+      $('windowsMeta').textContent = view.meta;
+      $('windowsLegend').textContent = view.legend;
+      $('windowsScope').textContent = view.scope;
+      let bitmap = null;
+      try { bitmap = await createImageBitmap(file, { imageOrientation: 'none' }); } catch { bitmap = null; }
+      const width = Math.max(160, Math.floor($('windowsResult').clientWidth || 480));
+      windowScan.drawOverlay($('windowsOverlay'), bitmap, data, width);
+      bitmap?.close?.();
+      windowScan.drawStrip($('windowsStrip'), data, width);
+      $('windowsOverlayCaption').textContent = data.unit === 'pixel'
+        ? 'Windows over the image, in embedding order (row by row).'
+        : 'Luminance (Y) windows over the image; chroma windows appear only in the stream strip.';
+      $('windowsOverlay').hidden = false;
+      $('windowsStrip').hidden = false;
+    } catch (error) {
+      $('windowsSummary').textContent = error.name === 'TimeoutError' ? 'Window analysis timed out.' : error instanceof TypeError ? 'Could not reach the window analysis API.' : error.message || 'Window analysis failed.';
+      $('windowsOverlay').hidden = true;
+      $('windowsStrip').hidden = true;
+    }
+  }
+
   async function analyzeImage() {
     if (state.busy || state.loading || !state.probability) return;
     clearResult();
@@ -425,6 +459,8 @@ if (typeof document !== 'undefined') {
     updateControls();
     setPhase('processing');
     $('fileStatus').textContent = 'Analyzing image…';
+    const windowsRequest = state.windows && windowScan ? windowScan.analyze(state.file, state.windows) : null;
+    windowsRequest?.catch(() => {});  // handled below; avoid unhandled rejection while probability runs
     try {
       const data = await probability.analyze(state.file, $('priorStego').value, state.probability);
       const view = probability.presentation(data);
@@ -436,6 +472,7 @@ if (typeof document !== 'undefined') {
       }
       $('probabilityNotes').hidden = !view.notes.length;
       $('probabilityResult').hidden = false;
+      if (windowsRequest) await renderWindows(windowsRequest, state.file);
       setPhase('success');
       $('fileStatus').textContent = 'Image analyzed';
     } catch (error) {

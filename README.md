@@ -604,3 +604,7 @@ result = analyze_stego_probability(uploaded_bytes)  # słownik gotowy do JSON
 Moduł dla CLI/backendu/GUI: `src/steganografia/steganalysis/probability.py`.
 Używa dołączonego, skalibrowanego modelu z pomiarów; działa bez katalogu
 benchmarków. [Kontrakt, zakres modelu i przykłady integracji](docs/stego-probability.md).
+
+Tryb okienkowy (`analyze_stego_windows`) wykrywa także częściowo zapełnione
+obrazy sekwencyjnego LSB/JSteg i szacuje koniec payloadu:
+[metodyka, wyniki i ograniczenia](docs/stego-windowed.md).

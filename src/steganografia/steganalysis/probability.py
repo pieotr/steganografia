@@ -109,7 +109,11 @@ def _jpeg_header(data):
     raise StegoAnalysisError('Brak kompletnej ramki i skanu JPEG')
 
 
-def _extract_features(data):
+def _decode_image(data):
+    """Zwróć ('png', RGB uint8, metadata) albo ('jpeg', bloki (n, 64), metadata).
+
+    Bloki JPEG są w kolejności osadzania projektu: Y, Cb, Cr (raster-scan).
+    """
     try:
         with warnings.catch_warnings():
             warnings.simplefilter('error', Image.DecompressionBombWarning)
@@ -127,15 +131,8 @@ def _extract_features(data):
                     if image.mode not in {'1','L','LA','P','RGB','RGBA'}:
                         raise UnsupportedStegoImageError('Nieobsługiwany tryb PNG')
                     rgb = np.asarray(image.convert('RGB'),dtype=np.uint8)
-                    chi = chi_square_analysis(rgb)
-                    values = [chi['channels'][c]['global']['p_value'] for c in 'RGB']
-                    if any(value is None for value in values):
-                        raise StegoAnalysisError('Za mało próbek do testu χ²')
-                    packed = np.packbits(rgb.reshape(-1)&1,bitorder='big').tobytes()
-                    compressibility = 1-len(zlib.compress(packed,level=6))/len(packed)
-                    features = {'mean_rgb_p':float(np.mean(values)), 'lsb_compressibility':compressibility}
                     metadata['original_bit_depth'] = data[24]
-                    return 'png',features,metadata
+                    return 'png',rgb,metadata
                 if image_format != 'JPEG':
                     raise UnsupportedStegoImageError('Obsługiwane są wyłącznie PNG i JPEG')
                 frame = _jpeg_header(data)
@@ -153,19 +150,32 @@ def _extract_features(data):
             temporary = Path(directory)/'input.jpg'
             temporary.write_bytes(data)
             coefficients = read_jpeg(temporary)
-        one = two = 0
-        for blocks in (coefficients.y_blocks,coefficients.cb_blocks,coefficients.cr_blocks):
-            ac = np.abs(np.asarray(blocks,dtype=np.int64)[:,1:])
-            one += int(np.count_nonzero(ac==1))
-            two += int(np.count_nonzero(ac==2))
-        if one+two < 10:
-            raise StegoAnalysisError('Za mało współczynników AC ±1/±2 do oszacowania')
-        return 'jpeg',{'ac_two_fraction':two/(one+two)},metadata
+        blocks = np.asarray([*coefficients.y_blocks,*coefficients.cb_blocks,*coefficients.cr_blocks],
+                            dtype=np.int64).reshape(-1,64)
+        return 'jpeg',blocks,metadata
     except StegoAnalysisError:
         raise
     except (OSError,ValueError,SyntaxError,IndexError,KeyError,TypeError,struct.error,
             Image.DecompressionBombWarning,Image.DecompressionBombError) as exc:
         raise StegoAnalysisError(f'Nie można przeanalizować obrazu: {exc}') from exc
+
+
+def _extract_features(data):
+    family, decoded, metadata = _decode_image(data)
+    if family == 'png':
+        chi = chi_square_analysis(decoded)
+        values = [chi['channels'][c]['global']['p_value'] for c in 'RGB']
+        if any(value is None for value in values):
+            raise StegoAnalysisError('Za mało próbek do testu χ²')
+        packed = np.packbits(decoded.reshape(-1)&1,bitorder='big').tobytes()
+        compressibility = 1-len(zlib.compress(packed,level=6))/len(packed)
+        return 'png',{'mean_rgb_p':float(np.mean(values)), 'lsb_compressibility':compressibility},metadata
+    ac = np.abs(decoded[:,1:])
+    one = int(np.count_nonzero(ac==1))
+    two = int(np.count_nonzero(ac==2))
+    if one+two < 10:
+        raise StegoAnalysisError('Za mało współczynników AC ±1/±2 do oszacowania')
+    return 'jpeg',{'ac_two_fraction':two/(one+two)},metadata
 
 
 @lru_cache(maxsize=1)

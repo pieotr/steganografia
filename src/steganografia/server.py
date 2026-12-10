@@ -21,6 +21,7 @@ Dostępne endpointy:
 - /api/v1/nsf5/embed
 - /api/v1/nsf5/extract
 - /api/v1/steganalysis/probability
+- /api/v1/steganalysis/windows
 - /api/v1/openapi.json
 - /api/v1/swagger
 """
@@ -43,7 +44,7 @@ from .api import (
     read_jpeg_bytes,
     read_png_bytes,
 )
-from .steganalysis import analyze_stego_probability
+from .steganalysis import analyze_stego_probability, analyze_stego_windows
 
 
 def _resolve_frontend_dir() -> Path:
@@ -359,6 +360,57 @@ def build_openapi_spec() -> dict[str, Any]:
         "additionalProperties": False,
     }
 
+    window_entry_schema = {
+        "type": "object",
+        "properties": {
+            "index": {"type": "integer", "minimum": 0},
+            "start": {"type": "integer", "minimum": 0, "description": "Początek okna (włącznie) w jednostkach strumienia."},
+            "end": {"type": "integer", "minimum": 1, "description": "Koniec okna (wyłącznie) w jednostkach strumienia."},
+            "valid": {"type": "boolean", "description": "Czy okno ma dość próbek do oceny."},
+            "log_ratio": {"type": "number", "format": "double", "description": "Skalibrowany, obcięty log-iloraz stego/czysty; 0 dla okien nieocenianych."},
+            "alarm": {"type": "boolean", "description": "log_ratio > 0."},
+            "rows": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2, "description": "PNG: pierwszy i ostatni wiersz obrazu objęty oknem."},
+            "mean_rgb_p": {"type": ["number", "null"], "format": "double"},
+            "lsb_compressibility": {"type": ["number", "null"], "format": "double"},
+            "bit1_compressibility": {"type": ["number", "null"], "format": "double"},
+            "ac_two_fraction": {"type": ["number", "null"], "format": "double"},
+            "ac_four_fraction": {"type": ["number", "null"], "format": "double"},
+        },
+        "required": ["index", "start", "end", "valid", "log_ratio", "alarm"],
+    }
+
+    windows_result_schema = {
+        "type": "object",
+        "properties": {
+            "format": {"type": "string", "enum": ["PNG", "JPEG"]},
+            "image": {"type": "object", "description": "Metadane rozpoznanego obrazu."},
+            "model_version": {"type": "string", "enum": ["div2k-windowed-sequential-v1"]},
+            "unit": {"type": "string", "enum": ["pixel", "block"], "description": "PNG: piksel; JPEG: blok 8×8."},
+            "window": {"type": "integer", "minimum": 1},
+            "total_units": {"type": "integer", "minimum": 1},
+            "order": {"type": "string", "description": "Kolejność strumienia osadzania."},
+            "score": {"type": "number", "format": "double", "minimum": 0, "description": "Maksymalna suma log-ilorazów prefiksu okien; nie jest prawdopodobieństwem."},
+            "image_threshold": {"type": "number", "format": "double"},
+            "detected": {"type": "boolean", "description": "score > image_threshold."},
+            "estimated_payload_end": {"type": "integer", "minimum": 0},
+            "estimated_payload_windows": {"type": "integer", "minimum": 0},
+            "estimated_stream_fraction": {"type": "number", "format": "double", "minimum": 0, "maximum": 1},
+            "window_count": {"type": "integer", "minimum": 0},
+            "windows": {"type": "array", "items": window_entry_schema},
+            "component_ranges": {
+                "type": "object",
+                "description": "JPEG: zakresy bloków [start, end) komponentów Y, Cb, Cr w strumieniu.",
+                "additionalProperties": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+            },
+            "scope": {"type": "object", "description": "Zakres badania, dla którego skalibrowano model okien."},
+        },
+        "required": [
+            "format", "image", "model_version", "unit", "window", "total_units", "order", "score",
+            "image_threshold", "detected", "estimated_payload_end", "estimated_payload_windows",
+            "estimated_stream_fraction", "window_count", "windows", "scope",
+        ],
+    }
+
     paths: dict[str, Any] = {
         "/health": {
             "get": {
@@ -408,6 +460,46 @@ def build_openapi_spec() -> dict[str, Any]:
                         "content": {"text/html": {"schema": {"type": "string"}}},
                     },
                     **health_error_responses,
+                },
+            }
+        },
+        "/steganalysis/windows": {
+            "post": {
+                "summary": "Okienkowa steganaliza sekwencyjnego LSB/JSteg",
+                "description": (
+                    "Dzieli strumień osadzania na okna (PNG: piksele wierszami; JPEG: "
+                    "bloki Y, Cb, Cr), ocenia każde okno i szacuje koniec ramki "
+                    "zapisanej od początku strumienia. Dotyczy metod sekwencyjnych; "
+                    "F5, nsF5 i OutGuess są poza zakresem."
+                ),
+                "requestBody": {
+                    "required": True,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "file": {"type": "string", "format": "binary", "description": "Obraz wejściowy PNG lub JPEG"},
+                                    "window": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": (
+                                            "Rozmiar okna (PNG: piksele, JPEG: bloki); musi mieć "
+                                            "kalibrację w modelu. Domyślnie: PNG 65536, JPEG 64."
+                                        ),
+                                    },
+                                },
+                                "required": ["file"],
+                            }
+                        }
+                    },
+                },
+                "responses": {
+                    "200": {
+                        "description": "Wynik okien i szacowany zasięg payloadu",
+                        "content": {"application/json": {"schema": windows_result_schema}},
+                    },
+                    **standard_error_responses,
                 },
             }
         },
@@ -798,6 +890,20 @@ def create_app(frontend_dir: Optional[Union[str, os.PathLike[str]]] = None) -> F
                 prior_stego=prior_stego,
             )
         return jsonify(result)
+
+    @app.post("/api/v1/steganalysis/windows")
+    def steganalysis_windows():
+        uploaded_file = request.files.get("file")
+        if uploaded_file is None:
+            raise BadRequest("Brakuje pola 'file'.")
+        raw_window = request.form.get("window")
+        window = None
+        if raw_window is not None and raw_window.strip() != "":
+            try:
+                window = int(raw_window)
+            except ValueError as exc:
+                raise BadRequest("Pole 'window' musi być dodatnią liczbą całkowitą.") from exc
+        return jsonify(analyze_stego_windows(uploaded_file.read(), window=window))
 
     @app.get("/api/v1/openapi.json")
     def openapi_json():

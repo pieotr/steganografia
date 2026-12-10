@@ -204,6 +204,17 @@ Odpowiedź zawiera `probability_percent`, rozpoznany `format`, wersję modelu, u
 
 Endpoint i jego schemat żądania, odpowiedzi oraz błędów są dostępne w dynamicznej specyfikacji OpenAPI podanej w sekcji [Dokumentacja Swagger](#dokumentacja-swagger).
 
+### POST /api/v1/steganalysis/windows
+
+Okienkowa steganaliza sekwencyjnego LSB (PNG) i JSteg (JPEG). Dzieli strumień osadzania na okna, ocenia każde z nich i szacuje koniec ramki zapisanej od początku strumienia, także przy częściowym zapełnieniu. Przyjmuje plik w polu multipart `file` i opcjonalne `window` (PNG: piksele, JPEG: bloki 8×8; tylko rozmiary skalibrowane w modelu, domyślnie 65536 i 64).
+
+```sh
+curl -X POST http://localhost:5000/api/v1/steganalysis/windows \
+  -F "file=@obraz.png"
+```
+
+Odpowiedź zawiera `detected`, `score`, `image_threshold`, `estimated_payload_end` (w jednostkach `unit`), `estimated_stream_fraction` oraz listę `windows` z zakresem, cechami, `log_ratio` i `alarm`. Dla JPEG dochodzi `component_ranges` (zakresy bloków Y/Cb/Cr). Wynik nie jest prawdopodobieństwem. F5, nsF5 i OutGuess są poza zakresem. Metodyka i wyniki: [stego-windowed.md](stego-windowed.md).
+
 ## Architektura rozszerzalna
 
 Warstwa `steganografia.api` wykorzystuje wzorzec metody steganograficznej:

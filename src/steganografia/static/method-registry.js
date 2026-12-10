@@ -5,6 +5,7 @@
 // from a health name, or substitute one registered algorithm for another.
 const MethodRegistry = (() => {
   const probability = typeof module !== 'undefined' ? require('./probability.js') : StegoProbability;
+  const windowScan = typeof module !== 'undefined' ? require('./windows.js') : (typeof StegoWindows !== 'undefined' ? StegoWindows : null);
   const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
   const isObject = (value) => value && typeof value === 'object' && !Array.isArray(value);
   const validName = (value) => typeof value === 'string' && /^[a-z0-9][a-z0-9_-]*$/.test(value);
@@ -118,6 +119,7 @@ const MethodRegistry = (() => {
     return {
       methods: discover(value(0), value(1)),
       probability: probability.discover(value(1)),
+      windows: windowScan ? windowScan.discover(value(1)) : null,
       warning: results.filter((result) => result.status === 'rejected').map((result) => result.reason.message || 'API discovery failed.').join(' '),
     };
   }

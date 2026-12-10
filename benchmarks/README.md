@@ -277,3 +277,11 @@ słupek 0 bez zmiany normalizacji. DC pokazano osobno od AC. Wszystkie dane
 wykresów są eksportowane do `chi_square_values.csv`, `chi_square_bins.csv`
 i `mean_dct_histograms.csv`. Galeria wyraźnie wskazuje rolę próby i różnicę
 między liczbą zdjęć histogramów a liczbą źródeł macierzy pomyłek.
+
+## Steganaliza okienkowa: częściowe zapełnienie LSB/JSteg
+
+`benchmarks/windowed.py` liczy cechy okien dla zapełnienia 5/10/25/50/100%
+na zapisanych czystych obrazach próby (bez zmiany plików wejściowych),
+a `benchmarks/train_windowed_model.py` uczy i ocenia model
+`src/steganografia/steganalysis/models/windowed_v1.json`. Metodykę, wyniki
+i ograniczenia opisuje [docs/stego-windowed.md](../docs/stego-windowed.md).

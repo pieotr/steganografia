@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "model_version": "div2k-windowed-sequential-v1",
+  "scope": {
+    "dataset": "DIV2K RGB 8-bit",
+    "methods": [
+      "LSB (sequential)",
+      "JSteg (sequential)"
+    ],
+    "payloads": [
+      "repeated Lorem ipsum",
+      "uniform random bytes"
+    ],
+    "capacity_fractions": [
+      0.05,
+      0.1,
+      0.25,
+      0.5,
+      1.0
+    ],
+    "embedding_order": "payload is a prefix of the embedding stream",
+    "interpretation": "window log-ratio and image score are calibrated on this study only; scattered methods (F5, nsF5, OutGuess) are out of scope"
+  },
+  "fitting": {
+    "train_split": "reference",
+    "calibration_split": "calibration",
+    "test_split": "test",
+    "images": {
+      "reference": 200,
+      "calibration": 100,
+      "test": 200
+    },
+    "image_threshold_quantile": 0.99,
+    "selection": "feature set, clip and default window chosen on calibration split: max mean TPR, then min mean localization error",
+    "min_calibration_mean_tpr": 0.9
+  },
+  "default_window": {
+    "png": 65536,
+    "jpeg": 64
+  },
+  "models": {
+    "png": {
+      "65536": {
+        "feature_names": [
+          "mean_rgb_p",
+          "lsb_compressibility",
+          "bit1_compressibility",
+          "abs_bitplane_difference"
+        ],
+        "mean": [
+          0.12838742170296336,
+          0.2654047016302328,
+          0.049118310934213545,
+          0.2511916764271808
+        ],
+        "scale": [
+          0.23092024716085385,
+          0.42191476675589495,
+          0.11954860750794646,
+          0.4024703417337416
+        ],
+        "intercept": 1.157785583756422,
+        "coefficients": [
+          5.06240166874254,
+          1.7168236465930387,
+          -0.0315557802074512,
+          2.734580417940214
+        ],
+        "calibration": {
+          "slope": 1.2697731836781943,
+          "intercept": 0.20326230026089864
+        },
+        "clip": 2.0,
+        "image_threshold": 0.0,
+        "feature_set": "bitplanes"
+      }
+    },
+    "jpeg": {
+      "64": {
+        "feature_names": [
+          "ac_two_fraction",
+          "ac_four_fraction"
+        ],
+        "mean": [
+          0.3792502179536794,
+          0.342446426717696
+        ],
+        "scale": [
+          0.20226571633379778,
+          0.1505102691431111
+        ],
+        "intercept": 0.10532611917409614,
+        "coefficients": [
+          5.900313758788791,
+          -0.08980424834231694
+        ],
+        "calibration": {
+          "slope": 1.4032158560023698,
+          "intercept": 0.2951056105836202
+        },
+        "clip": 2.0,
+        "image_threshold": 1.8821823679712406,
+        "feature_set": "ac_two_four"
+      },
+      "256": {
+        "feature_names": [
+          "ac_two_fraction"
+        ],
+        "mean": [
+          0.38136516807203696
+        ],
+        "scale": [
+          0.19814602236800474
+        ],
+        "intercept": -0.11907717546209191,
+        "coefficients": [
+          5.778541714608848
+        ],
+        "calibration": {
+          "slope": 1.4456088558026872,
+          "intercept": 0.29701409131345013
+        },
+        "clip": 2.0,
+        "image_threshold": 0.9104889997620642,
+        "feature_set": "ac_two"
+      },
+      "1024": {
+        "feature_names": [
+          "ac_two_fraction"
+        ],
+        "mean": [
+          0.3815255399984477
+        ],
+        "scale": [
+          0.19741353830620814
+        ],
+        "intercept": -0.26925260501624165,
+        "coefficients": [
+          5.7277976187975375
+        ],
+        "calibration": {
+          "slope": 1.4225230523312322,
+          "intercept": -0.07719012999312025
+        },
+        "clip": 2.0,
+        "image_threshold": 0.30229525614775626,
+        "feature_set": "ac_two"
+      }
+    }
+  },
+  "source_sha256": "27aed7236e156f3a4779f37d89594affd43778479ac38d1cf7f8d5e9e31c8f74"
+}
