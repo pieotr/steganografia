@@ -109,6 +109,13 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
   .field-label-row { gap: 10px; }
   .field-label-row > span { min-width: 0; overflow-wrap: anywhere; }
 }
+.windows-result { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.windows-result h3 { margin: 0 0 10px; font-size: .95rem; font-weight: 600; }
+.windows-summary { margin: 0 0 14px; color: var(--text); line-height: 1.6; }
+.windows-overlay, .windows-strip { display: block; max-width: 100%; border: 1px solid var(--line); }
+.windows-strip { margin-top: 12px; }
+.windows-result .field-hint { margin-top: 8px; line-height: 1.6; }
+.windows-caption { font-size: .75rem; color: var(--muted); }
 
 /* A quiet corner control; the icon represents the current appearance. */
 .theme-toggle {

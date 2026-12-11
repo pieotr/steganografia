@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="/styles.css?v=inspect1" />
     <link rel="stylesheet" href="/inspector.css?v=inspect6" />
     <link rel="stylesheet" href="/histogram.css?v=inspector1" />
-    <link rel="stylesheet" href="/theme.css?v=light1" />
+    <link rel="stylesheet" href="/theme.css?v=light2" />
   </head>
   <body>
     <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light theme" title="Switch to light theme">
@@ -154,6 +154,17 @@
               <ul id="probabilityNotes" class="probability-notes" hidden></ul>
               <p id="probabilityScope" class="field-hint"></p>
             </section>
+            <section id="windowsResult" class="windows-result" aria-labelledby="windowsTitle" aria-live="polite" hidden>
+              <h3 id="windowsTitle">Window scan · sequential LSB / JSteg</h3>
+              <p id="windowsSummary" class="windows-summary"></p>
+              <canvas id="windowsOverlay" class="windows-overlay" role="img"></canvas>
+              <p class="field-hint windows-caption" id="windowsOverlayCaption"></p>
+              <canvas id="windowsStrip" class="windows-strip" role="img"></canvas>
+              <p class="field-hint windows-caption">Embedding stream, start → end</p>
+              <p id="windowsMeta" class="field-hint"></p>
+              <p id="windowsLegend" class="field-hint"></p>
+              <p id="windowsScope" class="field-hint"></p>
+            </section>
 
             <p class="process-message" id="processMessage" role="status"></p>
             <button class="primary-button" id="proceedButton" type="submit" disabled>
@@ -250,7 +261,8 @@
     <script src="/inspector.js?v=histogram1"></script>
     <script src="/histogram.js?v=inspector1"></script>
     <script src="/probability.js?v=probability1"></script>
-    <script src="/method-registry.js?v=probability1"></script>
-    <script src="/studio.js?v=probability1"></script>
+    <script src="/windows.js?v=windows1"></script>
+    <script src="/method-registry.js?v=light1"></script>
+    <script src="/studio.js?v=light1"></script>
   </body>
 </html>
